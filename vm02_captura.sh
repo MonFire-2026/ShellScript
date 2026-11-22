@@ -7,11 +7,13 @@ cd "$(dirname "$0")"
 PASTA=$(pwd)
 IP_VM1=${1:?Uso: ./vm02_captura.sh <IP_PRIVADO_DA_VM1>}
 AGENTE_ENV=/Monfire/python/agente.env
+SLACK_ENV=/Monfire/slack.env
 
 DB_PORT=3306
 DB_NAME=MonFire
 DB_USER=adm_monfire
 DB_PASS=Monfire@2026
+SLACK_CHANNEL_ID="C0CH423CGPR"
 
 echo "== Instalando Docker, Git, Maven, Java e Docker Compose =="
 sudo apt update
@@ -27,6 +29,30 @@ sudo mount /dev/nvme1n1 /Monfire || true
 grep -q Monfire /etc/fstab || echo "/dev/nvme1n1 /Monfire ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
 sudo mkdir -p /Monfire/java /Monfire/python
 sudo chown -R "$USER:$USER" /Monfire/java /Monfire/python
+
+if [[ "$SLACK_CHANNEL_ID" == "" ]]; then
+  echo "Defina SLACK_CHANNEL_ID no início do script antes de continuar."
+  exit 1
+fi
+
+if sudo test -f "$SLACK_ENV" \
+    && sudo grep -q '^SLACK_BOT_TOKEN=xoxb-' "$SLACK_ENV"; then
+  echo "== Reutilizando a configuração existente do Slack =="
+else
+  echo "== Configurando os alertas do Slack =="
+  read -rsp "Cole o Bot User OAuth Token (xoxb-): " SLACK_BOT_TOKEN
+  echo
+
+  if [[ "$SLACK_BOT_TOKEN" != xoxb-* ]]; then
+    echo "O Bot User OAuth Token informado é inválido."
+    exit 1
+  fi
+
+  printf 'SLACK_BOT_TOKEN=%s\nSLACK_CHANNEL_ID=%s\n' \
+    "$SLACK_BOT_TOKEN" "$SLACK_CHANNEL_ID" \
+    | sudo tee "$SLACK_ENV" > /dev/null
+  sudo chmod 600 "$SLACK_ENV"
+fi
 
 echo "== Baixando os projetos =="
 [ -d Java ] || git clone https://github.com/MonFire-2026/Java.git
@@ -97,6 +123,7 @@ services:
       - /Monfire/java:/dados
     env_file:
       - /Monfire/python/agente.env
+      - /Monfire/slack.env
     environment:
       DB_HOST: $IP_VM1
       DB_PORT: $DB_PORT
@@ -115,6 +142,7 @@ services:
       - /proc:/host/proc:ro
     env_file:
       - /Monfire/python/agente.env
+      - /Monfire/slack.env
     environment:
       DB_HOST: $IP_VM1
       DB_PORT: $DB_PORT
