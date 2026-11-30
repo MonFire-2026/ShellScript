@@ -13,7 +13,6 @@ DB_PORT=3306
 DB_NAME=MonFire
 DB_USER=adm_monfire
 DB_PASS=Monfire@2026
-SLACK_CHANNEL_ID="C0CH423CGPR"
 
 echo "== Instalando Docker, Git, Maven, Java e Docker Compose =="
 sudo apt update
@@ -30,26 +29,20 @@ grep -q Monfire /etc/fstab || echo "/dev/nvme1n1 /Monfire ext4 defaults,nofail 0
 sudo mkdir -p /Monfire/java /Monfire/python
 sudo chown -R "$USER:$USER" /Monfire/java /Monfire/python
 
-if [[ "$SLACK_CHANNEL_ID" == "" ]]; then
-  echo "Defina SLACK_CHANNEL_ID no início do script antes de continuar."
-  exit 1
-fi
-
 if sudo test -f "$SLACK_ENV" \
-    && sudo grep -q '^SLACK_BOT_TOKEN=xoxb-' "$SLACK_ENV"; then
+    && sudo grep -q '^SLACK_WEBHOOK_URL=https://hooks.slack.com/services/' "$SLACK_ENV"; then
   echo "== Reutilizando a configuração existente do Slack =="
 else
   echo "== Configurando os alertas do Slack =="
-  read -rsp "Cole o Bot User OAuth Token (xoxb-): " SLACK_BOT_TOKEN
+  read -rsp "Cole a URL do Incoming Webhook do Slack: " SLACK_WEBHOOK_URL
   echo
 
-  if [[ "$SLACK_BOT_TOKEN" != xoxb-* ]]; then
-    echo "O Bot User OAuth Token informado é inválido."
+  if [[ "$SLACK_WEBHOOK_URL" != https://hooks.slack.com/services/* ]]; then
+    echo "A URL do Incoming Webhook informada é inválida."
     exit 1
   fi
 
-  printf 'SLACK_BOT_TOKEN=%s\nSLACK_CHANNEL_ID=%s\n' \
-    "$SLACK_BOT_TOKEN" "$SLACK_CHANNEL_ID" \
+  printf 'SLACK_WEBHOOK_URL=%s\n' "$SLACK_WEBHOOK_URL" \
     | sudo tee "$SLACK_ENV" > /dev/null
   sudo chmod 600 "$SLACK_ENV"
 fi
