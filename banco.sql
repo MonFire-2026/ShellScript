@@ -75,13 +75,14 @@ CREATE TABLE maquina (
 
 -- Guarda somente o hash do código atual de uma máquina pendente.
 -- A restrição UNIQUE em fk_maquina permite apenas um código vigente por máquina.
+-- dtHr_ativacao registra a geração e dtHr_inativacao registra o vencimento.
 CREATE TABLE codigo_ativacao (
     id INT PRIMARY KEY AUTO_INCREMENT,
     codigo_hash CHAR(64) NOT NULL UNIQUE,
     dtHr_ativacao DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
     dtHr_atualizacao DATETIME DEFAULT CURRENT_TIMESTAMP,
-    dtHr_inativacao DATETIME DEFAULT CURRENT_TIMESTAMP,
-    usado BOOLEAN NOT NULL,
+    dtHr_inativacao DATETIME NOT NULL,
+    usado BOOLEAN NOT NULL DEFAULT 0,
     fk_maquina INT NOT NULL UNIQUE,
     CONSTRAINT fk_codigo_ativacao_maquina
         FOREIGN KEY (fk_maquina) REFERENCES maquina(id),
@@ -320,7 +321,8 @@ BEGIN
     INNER JOIN maquina AS m ON m.id = ca.fk_maquina
     WHERE ca.codigo_hash = SHA2(TRIM(p_codigo_ativacao), 256)
         AND m.situacao = 'PENDENTE'
-        AND ca.dtHr_expiracao >= CURRENT_TIMESTAMP
+        AND ca.dtHr_inativacao >= CURRENT_TIMESTAMP
+        AND ca.usado = 0
     LIMIT 1
     FOR UPDATE;
 
