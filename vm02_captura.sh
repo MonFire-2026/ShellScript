@@ -58,6 +58,14 @@ echo "== Compilando o Java =="
   cp "$(find target -name '*.jar' ! -name 'original-*' | head -n 1)" /Monfire/java/app.jar
 )
 
+if [ -z "$(swapon --show)" ]; then
+    sudo fallocate -l 2G /swapfile
+    sudo chmod 600 /swapfile
+    sudo mkswap /swapfile
+    sudo swapon /swapfile
+    grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab > /dev/null
+fi
+
 echo "== Preparando a imagem do Python =="
 cat > Python/Dockerfile << 'EOF'
 FROM python:3.10-slim
