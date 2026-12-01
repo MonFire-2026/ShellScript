@@ -58,6 +58,7 @@ echo "== Compilando o Java =="
   cp "$(find target -name '*.jar' ! -name 'original-*' | head -n 1)" /Monfire/java/app.jar
 )
 
+-- Habilitando o Swap
 if [ -z "$(swapon --show)" ]; then
     sudo fallocate -l 2G /swapfile
     sudo chmod 600 /swapfile
