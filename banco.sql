@@ -715,3 +715,89 @@ WHERE NOT EXISTS (
 );
 
 COMMIT;
+
+
+-- =====================================================
+-- CADASTRO DAS METRICAS ADICIONAIS DE DISCO (LEITURA, ESCRITA E LATENCIA)
+-- =====================================================
+
+START TRANSACTION;
+
+INSERT INTO metrica_componente
+    (nome, unidade_medida, especificacao)
+SELECT novas.nome, novas.unidade, novas.especificacao
+FROM (
+    SELECT 'Leitura' AS nome, 'MB/s' AS unidade,
+        'Velocidade de leitura do disco' AS especificacao
+    UNION ALL
+    SELECT 'Escrita', 'MB/s',
+        'Velocidade de escrita do disco'
+    UNION ALL
+    SELECT 'Latencia', 'ms',
+        'Latencia media por operacao de disco'
+) AS novas
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM metrica_componente mc
+    WHERE mc.nome = novas.nome
+      AND mc.unidade_medida = novas.unidade
+);
+
+INSERT INTO tipo_componente
+    (codigo, nome, fk_metrica_componente)
+SELECT novas.codigo, 'Disco', mc.id
+FROM (
+    SELECT 'DISCO_LEITURA' AS codigo, 'Leitura' AS metrica, 'MB/s' AS unidade
+    UNION ALL
+    SELECT 'DISCO_ESCRITA', 'Escrita', 'MB/s'
+    UNION ALL
+    SELECT 'DISCO_LATENCIA', 'Latencia', 'ms'
+) AS novas
+INNER JOIN metrica_componente mc
+    ON mc.nome = novas.metrica
+   AND mc.unidade_medida = novas.unidade
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM tipo_componente tc
+    WHERE tc.codigo = novas.codigo
+);
+
+INSERT INTO componente
+    (status_atividade, fk_tipo_componente)
+SELECT 1, tc.id
+FROM tipo_componente tc
+WHERE tc.codigo IN (
+    'DISCO_LEITURA',
+    'DISCO_ESCRITA',
+    'DISCO_LATENCIA'
+)
+AND NOT EXISTS (
+    SELECT 1
+    FROM componente comp
+    WHERE comp.fk_tipo_componente = tc.id
+);
+
+INSERT INTO configuracao_maquina
+    (fk_maquina, fk_componente, ativa)
+SELECT DISTINCT cm_disco.fk_maquina, comp_io.id, 1
+FROM configuracao_maquina cm_disco
+INNER JOIN componente comp_disco
+    ON comp_disco.id = cm_disco.fk_componente
+   AND comp_disco.status_atividade = 1
+INNER JOIN tipo_componente tc_disco
+    ON tc_disco.id = comp_disco.fk_tipo_componente
+   AND tc_disco.codigo = 'DISCO_USO'
+CROSS JOIN componente comp_io
+INNER JOIN tipo_componente tc_io
+    ON tc_io.id = comp_io.fk_tipo_componente
+WHERE cm_disco.ativa = 1
+  AND tc_io.codigo IN ('DISCO_LEITURA', 'DISCO_ESCRITA', 'DISCO_LATENCIA')
+  AND comp_io.status_atividade = 1
+  AND NOT EXISTS (
+      SELECT 1
+      FROM configuracao_maquina cm_existente
+      WHERE cm_existente.fk_maquina = cm_disco.fk_maquina
+        AND cm_existente.fk_componente = comp_io.id
+  );
+
+COMMIT;
