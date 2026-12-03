@@ -395,62 +395,80 @@ DELIMITER ;
 
 
 -- =====================================================
--- 1. CRIAR A VIEW COM TODAS AS INFORMAÇÕES DAS CAPTURAS
+-- 1. CRIAR A VIEW COM AS CINCO ÚLTIMAS CAPTURAS POR MÁQUINA E MÉTRICA
 -- =====================================================
 
-CREATE OR REPLACE VIEW vw_captura_geral AS
+CREATE OR REPLACE VIEW vw_ultimas_5_capturas AS
 SELECT
-    c.id AS captura_id,
-    c.valor,
-    c.dtHr_captura AS data_hora,
-    cm.fk_maquina AS maquina_id,
-    cm.fk_componente AS metrica_id,
-
-    maq.nome AS maquina_nome,
-    maq.hostname,
-    maq.mac,
-    maq.ip,
-    maq.sistema_operacional,
-    maq.situacao AS maquina_situacao,
-    maq.fk_empresa AS empresa_id,
-
-    cm.id AS configuracao_id,
-    cm.ativa AS configuracao_ativa,
-
-    comp.id AS componente_id,
-    comp.status_atividade AS componente_ativo,
-
-    tc.codigo AS metrica_codigo,
-    tc.nome AS componente_nome,
-
-    mc.nome AS metrica_nome,
-    mc.unidade_medida,
-    atencao.limite AS limite_atencao,
-    critico.limite AS limite_critico
-
-FROM captura c
-INNER JOIN configuracao_maquina cm
-    ON cm.id = c.fk_configuracao_maquina
-INNER JOIN maquina maq
-    ON maq.id = cm.fk_maquina
-INNER JOIN componente comp
-    ON comp.id = cm.fk_componente
-INNER JOIN tipo_componente tc
-    ON tc.id = comp.fk_tipo_componente
-INNER JOIN metrica_componente mc
-    ON mc.id = tc.fk_metrica_componente
-LEFT JOIN metrica_alerta atencao
-    ON atencao.fk_configuracao_maquina = cm.id
-    AND atencao.fk_nivel_alerta = 2
-LEFT JOIN metrica_alerta critico
-    ON critico.fk_configuracao_maquina = cm.id
-    AND critico.fk_nivel_alerta = 3
-LIMIT 1000;
-
+    ultimas.captura_id,
+    ultimas.maquina_id,
+    ultimas.maquina_nome,
+    ultimas.metrica_codigo,
+    ultimas.componente_nome,
+    ultimas.metrica_nome,
+    ultimas.valor,
+    ultimas.unidade_medida,
+    ultimas.data_hora,
+    ultimas.numero_captura
+FROM (
+    SELECT
+        c.id AS captura_id,
+        cm.fk_maquina AS maquina_id,
+        maq.nome AS maquina_nome,
+        tc.codigo AS metrica_codigo,
+        tc.nome AS componente_nome,
+        mc.nome AS metrica_nome,
+        c.valor,
+        mc.unidade_medida,
+        c.dtHr_captura AS data_hora,
+        ROW_NUMBER() OVER (
+            PARTITION BY cm.fk_maquina, tc.codigo
+            ORDER BY c.dtHr_captura DESC, c.id DESC
+        ) AS numero_captura
+    FROM captura c
+    INNER JOIN configuracao_maquina cm
+        ON cm.id = c.fk_configuracao_maquina
+    INNER JOIN maquina maq
+        ON maq.id = cm.fk_maquina
+    INNER JOIN componente comp
+        ON comp.id = cm.fk_componente
+    INNER JOIN tipo_componente tc
+        ON tc.id = comp.fk_tipo_componente
+    INNER JOIN metrica_componente mc
+        ON mc.id = tc.fk_metrica_componente
+    WHERE tc.codigo IN (
+        'CPU_USO',
+        'CPU_FREQUENCIA',
+        'RAM_USO',
+        'RAM_TOTAL',
+        'RAM_DISPONIVEL',
+        'RAM_EM_USO',
+        'RAM_SWAP_ENTRADA',
+        'RAM_SWAP_SAIDA',
+        'RAM_PSI_SOME',
+        'RAM_PSI_FULL',
+        'DISCO_USO',
+        'DISCO_TOTAL',
+        'DISCO_DISPONIVEL',
+        'DISCO_EM_USO',
+        'DISCO_LEITURA',
+        'DISCO_ESCRITA',
+        'DISCO_LATENCIA',
+        'REDE_RECEBIDA',
+        'REDE_ENVIADA',
+        'REDE_PACOTES_RECEBIDOS',
+        'REDE_PACOTES_ENVIADOS',
+        'REDE_ERROS_RECEBIDOS',
+        'REDE_ERROS_ENVIADOS',
+        'REDE_DESCARTES_RECEBIDOS',
+        'REDE_COLISOES'
+    )
+) AS ultimas
+WHERE ultimas.numero_captura <= 5;
 
 SELECT *
-FROM vw_captura_geral
-ORDER BY data_hora;
+FROM vw_ultimas_5_capturas
+ORDER BY maquina_id, metrica_codigo, numero_captura;
 
 USE MonFire;
 
