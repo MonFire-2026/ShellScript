@@ -56,9 +56,10 @@ CREATE TABLE maquina (
     ip VARCHAR(45),
     sistema_operacional VARCHAR(100),
     situacao ENUM('PENDENTE', 'ATIVA', 'INATIVA') NOT NULL DEFAULT 'PENDENTE',
+    ativo TINYINT(1) NOT NULL DEFAULT 1,
     dtHr_ativacao DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    dtHr_atualizacao DATETIME DEFAULT CURRENT_TIMESTAMP,
-    dtHr_inativacao DATETIME DEFAULT CURRENT_TIMESTAMP,
+    dtHr_atualizacao DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    dtHr_inativacao DATETIME DEFAULT NULL,
     fk_empresa INT NOT NULL,
     CONSTRAINT empresa_maquina FOREIGN KEY (fk_empresa) REFERENCES empresa(id),
     CONSTRAINT uk_empresa_mac UNIQUE (fk_empresa, mac),
@@ -70,6 +71,10 @@ CREATE TABLE maquina (
             AND ip IS NOT NULL
             AND sistema_operacional IS NOT NULL
         )
+    ),
+    CONSTRAINT ck_maquina_inativacao CHECK (
+        (ativo = 1 AND situacao <> 'INATIVA' AND dtHr_inativacao IS NULL)
+        OR (ativo = 0 AND situacao = 'INATIVA' AND dtHr_inativacao IS NOT NULL)
     )
 );
 
@@ -159,6 +164,9 @@ CREATE TABLE captura (
     CONSTRAINT fk_captura_configuracao
         FOREIGN KEY (fk_configuracao_maquina) REFERENCES configuracao_maquina(id)
 );
+
+CREATE INDEX idx_captura_data_configuracao
+    ON captura (dtHr_captura, fk_configuracao_maquina);
 
 -- Registra futuramente qual limite foi atingido por uma captura.
 -- A geração do alerta ainda não foi implementado
@@ -346,7 +354,9 @@ BEGIN
         ip = TRIM(p_ip),
         sistema_operacional = TRIM(p_sistema_operacional),
         situacao = 'ATIVA',
-        dtHr_ativacao = CURRENT_TIMESTAMP
+        ativo = 1,
+        dtHr_ativacao = CURRENT_TIMESTAMP,
+        dtHr_inativacao = NULL
     WHERE id = v_maquina_id;
 
     DELETE FROM codigo_ativacao
