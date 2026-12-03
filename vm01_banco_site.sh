@@ -18,6 +18,33 @@ sudo mount /dev/nvme1n1 /Monfire || true
 grep -q Monfire /etc/fstab || echo "/dev/nvme1n1 /Monfire ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
 sudo mkdir -p /Monfire/mysql
 
+SLACK_SITE_ENV=/Monfire/slack-site.env
+echo "== Configurando o envio de relatórios ao Slack =="
+read -rsp "Cole o Bot User OAuth Token do Slack (xoxb-...): " SLACK_BOT_TOKEN
+echo
+if [[ "$SLACK_BOT_TOKEN" != xoxb-* ]]; then
+  echo "Token inválido. Informe o Bot User OAuth Token que começa com xoxb-."
+  exit 1
+fi
+
+read -rp "Cole o link do canal de relatórios no Slack: " SLACK_CHANNEL_LINK
+if [[ "$SLACK_CHANNEL_LINK" =~ ^C[A-Z0-9]+$ ]]; then
+  SLACK_CHANNEL_ID=$SLACK_CHANNEL_LINK
+elif [[ "$SLACK_CHANNEL_LINK" =~ /archives/(C[A-Z0-9]+)(/|$) ]]; then
+  SLACK_CHANNEL_ID=${BASH_REMATCH[1]}
+elif [[ "$SLACK_CHANNEL_LINK" =~ /client/[^/]+/(C[A-Z0-9]+)(/|$) ]]; then
+  SLACK_CHANNEL_ID=${BASH_REMATCH[1]}
+else
+  echo "Link do canal inválido. Use o link Slack do canal ou informe o ID C..."
+  exit 1
+fi
+
+printf 'SLACK_BOT_TOKEN=%s\nSLACK_RELATORIO_CHANNEL_ID=%s\n' \
+  "$SLACK_BOT_TOKEN" "$SLACK_CHANNEL_ID" \
+  | sudo tee "$SLACK_SITE_ENV" > /dev/null
+sudo chmod 600 "$SLACK_SITE_ENV"
+unset SLACK_BOT_TOKEN SLACK_CHANNEL_LINK
+
 echo "== Baixando o site =="
 [ -d web-data-viz ] || git clone https://github.com/MonFire-2026/web-data-viz.git
 
@@ -69,6 +96,8 @@ services:
     depends_on:
       - banco
     network_mode: host
+    env_file:
+      - /Monfire/slack-site.env
 EOF
 
 echo "== Subindo os containers =="
